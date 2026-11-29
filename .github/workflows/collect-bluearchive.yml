@@ -2,6 +2,15 @@ name: Collect Blue Archive Events
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Execution mode (dry_run or write)"
+        required: true
+        default: "dry_run"
+        type: choice
+        options:
+          - dry_run
+          - write
 
 permissions:
   contents: read
@@ -13,6 +22,8 @@ concurrency:
 
 jobs:
   collect-bluearchive:
+    if: github.ref == 'refs/heads/main'
+
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -37,4 +48,20 @@ jobs:
           create_credentials_file: true
 
       - name: Collect Blue Archive events
-        run: python collect_bluearchive.py
+        env:
+          EXECUTION_MODE: ${{ inputs.mode }}
+        run: |
+          case "$EXECUTION_MODE" in
+            dry_run)
+              echo "Selected mode: DRY RUN"
+              python collect_bluearchive.py
+              ;;
+            write)
+              echo "Selected mode: WRITE"
+              python collect_bluearchive.py --write
+              ;;
+            *)
+              echo "Invalid execution mode"
+              exit 1
+              ;;
+          esac
