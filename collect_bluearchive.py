@@ -26,6 +26,11 @@ from existing_events import (
     is_existing_event,
 )
 
+from event_filter import (
+    get_today_jst,
+    is_expired_event,
+)
+
 
 PROJECT_ID = "game-event-manager-7a8bd"
 GAME_ID = "blue_archive"
@@ -67,6 +72,9 @@ def main():
     print("=== Blue Archive Collector ===")
     print("Mode: DRY RUN")
 
+    today = get_today_jst()
+    print("Today (JST):", today.isoformat())
+
     # 1. Fetch official news
     rows = fetch_news()
     print("News count:", len(rows))
@@ -104,6 +112,7 @@ def main():
     candidates = []
     duplicates = []
     invalid_documents = []
+    expired_events = []
 
     for event in unique_events:
         document = to_firestore_document(event)
@@ -114,6 +123,14 @@ def main():
             invalid_documents.append({
                 "title": document.get("title"),
                 "reason": reason
+            })
+            continue
+
+        # Skip expired events
+        if is_expired_event(document, today=today):
+            expired_events.append({
+                "title": document["title"],
+                "endDate": document["endDate"]
             })
             continue
 
@@ -143,6 +160,14 @@ def main():
         indent=2
     ))
 
+    print("\n=== Expired Events ===")
+
+    print(json.dumps(
+        expired_events,
+        ensure_ascii=False,
+        indent=2
+    ))
+
     print("\n=== Invalid Documents ===")
 
     print(json.dumps(
@@ -158,6 +183,7 @@ def main():
     print("Unique:", len(unique_events))
     print("New candidates:", len(candidates))
     print("Duplicates:", len(duplicates))
+    print("Expired:", len(expired_events))
     print("Invalid:", len(invalid_documents))
     print("Firestore writes: 0")
 
