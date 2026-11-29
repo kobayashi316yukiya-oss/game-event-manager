@@ -1,3 +1,4 @@
+import argparse
 import json
 from datetime import date
 
@@ -30,6 +31,8 @@ from event_filter import (
     get_today_jst,
     is_expired_event,
 )
+
+from event_store import register_event
 
 
 PROJECT_ID = "game-event-manager-7a8bd"
@@ -69,8 +72,18 @@ def validate_candidate(document):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help="Register new events in Firestore"
+    )
+
+    args = parser.parse_args()
+
     print("=== Blue Archive Collector ===")
-    print("Mode: DRY RUN")
+    print("Mode:", "WRITE" if args.write else "DRY RUN")
 
     today = get_today_jst()
     print("Today (JST):", today.isoformat())
@@ -126,7 +139,6 @@ def main():
             })
             continue
 
-        # Skip expired events
         if is_expired_event(document, today=today):
             expired_events.append({
                 "title": document["title"],
@@ -176,7 +188,38 @@ def main():
         indent=2
     ))
 
-    # 8. Summary
+    # 8. Register events only in WRITE mode
+    created = 0
+    write_skipped = 0
+
+    if args.write:
+        if invalid_documents:
+            raise RuntimeError(
+                "Invalid documents detected. "
+                "Registration cancelled."
+            )
+
+        if not rows or not all_events:
+            raise RuntimeError(
+                "No news or events extracted. "
+                "Registration cancelled."
+            )
+
+        print("\n=== Firestore Registration ===")
+
+        for document in candidates:
+            result = register_event(db, document)
+
+            if result == "created":
+                created += 1
+            elif result == "skipped":
+                write_skipped += 1
+            else:
+                raise RuntimeError(
+                    f"Unexpected result: {result}"
+                )
+
+    # 9. Summary
     print("\n=== Summary ===")
     print("News:", len(rows))
     print("Extracted:", len(all_events))
@@ -185,9 +228,14 @@ def main():
     print("Duplicates:", len(duplicates))
     print("Expired:", len(expired_events))
     print("Invalid:", len(invalid_documents))
-    print("Firestore writes: 0")
+    print("Created:", created)
+    print("Write skipped:", write_skipped)
+    print("Firestore writes:", created)
 
-    print("\nBlue Archive dry run: PASS")
+    if args.write:
+        print("\nBlue Archive registration: PASS")
+    else:
+        print("\nBlue Archive dry run: PASS")
 
 
 if __name__ == "__main__":
